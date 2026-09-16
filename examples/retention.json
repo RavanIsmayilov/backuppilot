@@ -1,0 +1,9 @@
+{
+  "keep_last": 10,
+  "keep_newer_days": 14,
+  "keep_named": true,
+  "keep_daily": 7,
+  "keep_weekly": 8,
+  "keep_monthly": 12
+}
+
