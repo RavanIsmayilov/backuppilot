@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-from pathlib import Path
 
 from backuppilot.domain.models import VerificationIssue
 from backuppilot.storage.manifest import canonical_manifest, hash_manifest

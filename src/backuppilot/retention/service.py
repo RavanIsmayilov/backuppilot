@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 from backuppilot.domain.models import OperationResult, RetentionPolicy
 from backuppilot.retention.policy import plan_retention
+from backuppilot.storage.lock import RepositoryLock
 from backuppilot.storage.repository import Repository
 
 
@@ -13,6 +12,10 @@ class RetentionService:
 
     def prune(self, policy: RetentionPolicy, dry_run: bool) -> OperationResult:
         self.repo.open()
+        with RepositoryLock(self.repo.lock_path, self.repo.load_config().lock_stale_seconds):
+            return self._prune(policy, dry_run)
+
+    def _prune(self, policy: RetentionPolicy, dry_run: bool) -> OperationResult:
         snapshots = self.repo.database.list_snapshots()
         plan = plan_retention(snapshots, policy)
         recovered = 0

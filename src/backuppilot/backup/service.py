@@ -62,7 +62,8 @@ class BackupService:
                     for entry in file_entries:
                         if entry.sha256 is None:
                             continue
-                        if self.repo.database.object_exists(entry.sha256):
+                        # A lost object must be stored again, even if the database knows it.
+                        if self.repo.database.object_exists(entry.sha256) and store.has(entry.sha256):
                             reused += 1
                             continue
                         source_file = source_resolved if source_resolved.is_file() else source_resolved / Path(entry.path.as_posix())
