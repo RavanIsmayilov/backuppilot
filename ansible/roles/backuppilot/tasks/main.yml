@@ -1,0 +1,134 @@
+---
+- name: Check the jobs
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^[a-z0-9_]+$')
+      - item.source is match('^/')
+    fail_msg: "A job needs a name of a-z, 0-9 and _, and an absolute source path"
+    quiet: true
+  loop: "{{ backuppilot_jobs }}"
+  loop_control:
+    label: "{{ item.name | default('unnamed') }}"
+
+- name: Install Python
+  ansible.builtin.apt:
+    name: [python3, python3-venv]
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Read which package is installed
+  ansible.builtin.slurp:
+    src: "{{ backuppilot_venv }}/installed-package"
+  register: backuppilot_installed
+  failed_when: false
+
+- name: Install BackupPilot
+  when: (backuppilot_installed.content | default('') | b64decode) != backuppilot_package
+  block:
+    - name: Install the package
+      ansible.builtin.pip:
+        name: "{{ backuppilot_package }}"
+        virtualenv: "{{ backuppilot_venv }}"
+        virtualenv_command: python3 -m venv
+        state: forcereinstall
+
+    - name: Remember the installed package
+      ansible.builtin.copy:
+        content: "{{ backuppilot_package }}"
+        dest: "{{ backuppilot_venv }}/installed-package"
+        mode: "0644"
+
+- name: Create the directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    # Backups contain everything the sources contain, so only root may read them.
+    - {path: "{{ backuppilot_root }}", mode: "0700"}
+    - {path: "{{ backuppilot_metrics_dir }}", mode: "0755"}
+    - {path: /etc/backuppilot, mode: "0755"}
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Install the job script
+  ansible.builtin.copy:
+    src: backuppilot-job
+    dest: /usr/local/sbin/backuppilot-job
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the job settings
+  ansible.builtin.template:
+    src: job.env.j2
+    dest: "/etc/backuppilot/{{ item.name }}.env"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ backuppilot_jobs }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create the backup repositories
+  ansible.builtin.command:
+    argv: >-
+      {{ [backuppilot_venv ~ '/bin/backuppilot', 'init', '--repo', backuppilot_root ~ '/' ~ item.name,
+          '--source', item.source, '--compression', 'gzip']
+         + (item.exclude | default([]) | map('regex_replace', '^', '--exclude=') | list) }}
+    creates: "{{ backuppilot_root }}/{{ item.name }}/config.json"
+  loop: "{{ backuppilot_jobs }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Install the services
+  ansible.builtin.template:
+    src: backuppilot@.service.j2
+    dest: "/etc/systemd/system/backuppilot-{{ item }}@.service"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [backup, drill]
+  notify: Reload systemd
+
+- name: Install the backup timers
+  ansible.builtin.template:
+    src: backuppilot.timer.j2
+    dest: "/etc/systemd/system/backuppilot-backup@{{ item.name }}.timer"
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    backuppilot_calendar: "{{ item.schedule | default(backuppilot_schedule) }}"
+  loop: "{{ backuppilot_jobs }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Reload systemd
+
+- name: Install the drill timers
+  ansible.builtin.template:
+    src: backuppilot.timer.j2
+    dest: "/etc/systemd/system/backuppilot-drill@{{ item.name }}.timer"
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    backuppilot_calendar: "{{ item.drill_schedule | default(backuppilot_drill_schedule) }}"
+  loop: "{{ backuppilot_jobs }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Reload systemd
+
+- name: Load the new units
+  ansible.builtin.meta: flush_handlers
+
+- name: Start the timers
+  ansible.builtin.systemd_service:
+    name: "backuppilot-{{ item.0 }}@{{ item.1.name }}.timer"
+    state: started
+    enabled: true
+  loop: "{{ ['backup', 'drill'] | product(backuppilot_jobs) | list }}"
+  loop_control:
+    label: "{{ item.0 }} {{ item.1.name }}"

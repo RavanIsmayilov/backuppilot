@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from pathlib import PurePosixPath
 
 from backuppilot.domain.enums import ChangeType, EntryType
 from backuppilot.domain.models import Change, Entry

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Run by systemd: backuppilot-job backup|drill NAME. The settings come from /etc/backuppilot/NAME.env.
+set -euo pipefail
+
+action=$1
+name=$2
+
+# A power cut leaves the lock behind. This removes it only when its process is gone.
+if [ -e "$REPO/repo.lock" ]; then
+  "$BACKUPPILOT" unlock --repo "$REPO" --remove-stale --yes
+fi
+
+started=$SECONDS
+case "$action" in
+  backup)
+    "$BACKUPPILOT" backup --repo "$REPO"
+    "$BACKUPPILOT" prune --repo "$REPO" --yes \
+      --daily "$KEEP_DAILY" --weekly "$KEEP_WEEKLY" --monthly "$KEEP_MONTHLY"
+    "$BACKUPPILOT" gc --repo "$REPO" --yes
+    "$BACKUPPILOT" verify --repo "$REPO" --metadata-only
+    ;;
+  drill)
+    "$BACKUPPILOT" verify --repo "$REPO"
+    "$BACKUPPILOT" drill --repo "$REPO" --max-age-hours "$MAX_AGE_HOURS"
+    ;;
+  *)
+    echo "usage: backuppilot-job backup|drill NAME" >&2
+    exit 2
+    ;;
+esac
+
+# Only a success gets here, so an old timestamp means that the job is failing or not running.
+metrics="$METRICS_DIR/backuppilot_${action}_${name}.prom"
+cat >"$metrics.tmp" <<EOF
+backuppilot_last_success_timestamp_seconds{job_name="$name",action="$action"} $(date +%s)
+backuppilot_last_duration_seconds{job_name="$name",action="$action"} $((SECONDS - started))
+EOF
+chmod 644 "$metrics.tmp"
+mv "$metrics.tmp" "$metrics"

@@ -158,6 +158,32 @@ backuppilot verify --repo ./repo
 
 Verification reports problems only. It does not delete damaged or orphaned data automatically.
 
+## Restore Drill
+
+`drill` restores the latest snapshot to a temporary directory and compares every file with the snapshot:
+
+```bash
+backuppilot drill --repo ./repo --max-age-hours 26
+```
+
+It exits with code 6 when a file differs or the snapshot is too old.
+
+## Scheduled Backups With Ansible
+
+The role in [ansible](ansible) installs BackupPilot on Ubuntu 24.04 or Debian 13 and schedules backups and
+restore drills with systemd timers:
+
+```bash
+cd ansible
+cp inventory.example.ini inventory.ini   # list your servers
+ansible-playbook playbook.yml --check --diff
+ansible-playbook playbook.yml
+```
+
+All settings are in [defaults/main.yml](ansible/roles/backuppilot/defaults/main.yml). The
+[disaster recovery guide](docs/disaster-recovery.md) covers the targets, alerts and recovery steps. CI runs
+[the whole recovery](scripts/dr-test.sh) on every push and once a week.
+
 ## Configuration
 
 Repository defaults are stored in `config.json`. The main options are:
@@ -192,4 +218,4 @@ Command line options override config values for a single run.
 
 ## Notes
 
-BackupPilot is local-first. It does not provide encryption, scheduling, remote storage, or background sync. Symlinks are recorded during backup, but restore only recreates them when explicitly enabled.
+BackupPilot is local-first. It does not provide encryption, remote storage, or background sync. Symlinks are recorded during backup, but restore only recreates them when explicitly enabled.

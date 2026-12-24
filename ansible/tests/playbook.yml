@@ -1,0 +1,13 @@
+---
+- name: Set up this machine for the recovery test
+  hosts: localhost
+  connection: local
+  become: true
+  roles:
+    - role: backuppilot
+      backuppilot_package: "{{ playbook_dir | dirname | dirname }}"
+      backuppilot_jobs:
+        - name: demo
+          source: /srv/dr-demo
+          exclude: ["cache", "*.tmp"]
+          schedule: hourly

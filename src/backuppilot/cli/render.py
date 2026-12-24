@@ -8,7 +8,6 @@ from typing import Any
 from rich.console import Console
 from rich.table import Table
 
-
 console = Console(stderr=False)
 err_console = Console(stderr=True)
 
@@ -28,7 +27,8 @@ def to_jsonable(value: Any) -> Any:
 
 
 def print_json(value: Any) -> None:
-    console.print(json.dumps(to_jsonable(value), indent=2, sort_keys=True))
+    # Not console.print: it wraps long lines, which breaks the JSON.
+    print(json.dumps(to_jsonable(value), indent=2, sort_keys=True))
 
 
 def snapshots_table(rows: list[dict[str, object]]) -> None:

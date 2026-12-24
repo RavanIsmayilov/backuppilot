@@ -8,7 +8,7 @@ from backuppilot.common.errors import RestoreConflictError
 from backuppilot.common.paths import fsync_dir, has_symlink_ancestor, safe_join
 from backuppilot.config.models import BackupPilotConfig
 from backuppilot.domain.enums import EntryType, OperationKind, OperationStatus, OverwriteMode
-from backuppilot.domain.models import OperationResult, RestoreItem, RestorePlan
+from backuppilot.domain.models import Entry, OperationResult, RestoreItem, RestorePlan
 from backuppilot.storage.lock import RepositoryLock
 from backuppilot.storage.repository import Repository
 
@@ -61,6 +61,7 @@ class RestoreService:
                 destination_root.mkdir(parents=True, exist_ok=True)
                 store = self.repo.object_store()
                 object_meta = {str(row["sha256"]): str(row["compression"]) for row in self.repo.database.object_rows()}
+                directories: list[tuple[Path, Entry]] = []
                 for item in sorted(plan.items, key=lambda value: (len(value.destination.parts), value.destination.as_posix())):
                     target = safe_join(destination_root, item.destination)
                     if has_symlink_ancestor(target.parent, destination_root):
@@ -68,7 +69,7 @@ class RestoreService:
                     entry = item.entry
                     if entry.type is EntryType.DIRECTORY:
                         target.mkdir(parents=True, exist_ok=True)
-                        self._apply_metadata(target, entry.mode, entry.mtime_ns, preserve_permissions, preserve_times, follow=False)
+                        directories.append((target, entry))
                     elif entry.type is EntryType.SYMLINK:
                         if not allow_symlinks:
                             continue
@@ -82,6 +83,9 @@ class RestoreService:
                         store.stream_to_temp(entry.sha256, object_meta[entry.sha256], temp, self.config.hash_buffer_size)
                         self._install_file(temp, final, overwrite)
                         self._apply_metadata(final, entry.mode, entry.mtime_ns, preserve_permissions, preserve_times, follow=False)
+                # Last and deepest first: writing files changes the time of a directory and needs write access.
+                for target, entry in reversed(directories):
+                    self._apply_metadata(target, entry.mode, entry.mtime_ns, preserve_permissions, preserve_times, follow=False)
                 fsync_dir(destination_root)
                 self.repo.database.finish_operation(operation_id, OperationStatus.COMPLETE, "restore complete")
                 return OperationResult(True, "restore complete", {"items": len(plan.items)})

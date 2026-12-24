@@ -16,6 +16,7 @@ from backuppilot.config.loader import merge_config
 from backuppilot.config.models import BackupPilotConfig
 from backuppilot.domain.enums import CompressionMode, OverwriteMode
 from backuppilot.domain.models import RetentionPolicy
+from backuppilot.restore.drill import run_drill
 from backuppilot.restore.service import RestoreService
 from backuppilot.retention.gc import GarbageCollector
 from backuppilot.retention.service import RetentionService
@@ -24,7 +25,6 @@ from backuppilot.storage.lock import RepositoryLock
 from backuppilot.storage.repository import Repository
 from backuppilot.verification.verifier import Verifier
 from backuppilot.version import __version__
-
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
@@ -181,6 +181,23 @@ def verify(
 
 
 @app.command()
+def drill(
+    repo: RepoOption,
+    max_age_hours: Annotated[
+        float | None,
+        typer.Option("--max-age-hours", help="Fail when the latest snapshot is older"),
+    ] = None,
+    json_output: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Restore the latest snapshot to a temporary directory and compare every file."""
+    repository = _repo(repo)
+    report = run_drill(repository, _config(repository), max_age_hours)
+    print_json(report) if json_output else console.print(report.summary())
+    if not report.ok:
+        raise typer.Exit(ExitCode.INTEGRITY)
+
+
+@app.command()
 def prune(
     repo: RepoOption,
     keep_last: Annotated[int, typer.Option("--keep-last")] = 0,
@@ -251,8 +268,11 @@ def _handle_signal(signum: int, frame: object) -> None:
 
 def main() -> None:
     signal.signal(signal.SIGINT, _handle_signal)
+    # systemd stops a service with SIGTERM. Without this the repository would stay locked.
+    signal.signal(signal.SIGTERM, _handle_signal)
     try:
-        app(standalone_mode=False)
+        # Without standalone mode the code of typer.Exit is returned, not raised.
+        raise SystemExit(app(standalone_mode=False) or ExitCode.OK)
     except KeyboardInterrupt:
         err_console.print("interrupted")
         raise SystemExit(ExitCode.INTERRUPTED) from None
@@ -264,8 +284,6 @@ def main() -> None:
         raise SystemExit(exc.exit_code) from None
     except click.exceptions.Exit as exc:
         raise SystemExit(exc.exit_code) from None
-    except typer.Exit:
-        raise
     except Exception as exc:
         err_console.print(str(exc))
         raise SystemExit(ExitCode.UNEXPECTED) from None
