@@ -48,7 +48,7 @@ echo '{"pid": 999999999, "created_at": "2020-01-01T00:00:00Z"}' | sudo tee "$rep
 job backup || fail "backup after a crash"
 pass "a lock left by a crash does not stop the next backup"
 
-object=$(sudo find "$repo/objects" -type f | head -1)
+object=$(sudo find "$repo/objects" -type f -print -quit)
 echo damaged | sudo tee "$object" >/dev/null
 if job drill 2>/dev/null; then fail "the drill missed a damaged backup"; fi
 pass "the drill service fails on a damaged backup"
