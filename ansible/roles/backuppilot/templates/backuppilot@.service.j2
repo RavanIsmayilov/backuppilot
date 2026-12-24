@@ -1,0 +1,27 @@
+# {{ ansible_managed }}
+[Unit]
+Description=BackupPilot {{ item }} of %i
+# The settings of one job
+ConditionPathExists=/etc/backuppilot/%i.env
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/backuppilot/%i.env
+ExecStart=/usr/local/sbin/backuppilot-job {{ item }} %i
+# A drill and a backup of the same job cannot run at once. The later one tries again.
+Restart=on-failure
+RestartSec=5min
+RestartPreventExitStatus=1 2 3 6
+
+Nice=10
+IOSchedulingClass=idle
+
+# The job reads everything, but writes only backups and metrics.
+ProtectSystem=strict
+ReadWritePaths={{ backuppilot_root }} {{ backuppilot_metrics_dir }}
+ProtectHome=read-only
+PrivateTmp=true
+PrivateNetwork=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE

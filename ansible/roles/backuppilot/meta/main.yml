@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: Ravan Ismayilov
+  description: Scheduled backups with regular restore drills
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+    - name: Debian
+      versions: [trixie]
+dependencies: []

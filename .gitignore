@@ -30,3 +30,5 @@ repo.lock
 objects/
 manifests/
 tmp/
+ansible/inventory.ini
+.ansible/

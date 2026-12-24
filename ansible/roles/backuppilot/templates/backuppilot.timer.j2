@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Schedule for %p of %i
+
+[Timer]
+OnCalendar={{ backuppilot_calendar }}
+# Spread the load when many servers share one schedule.
+RandomizedDelaySec=10min
+# Run at boot when the server was off at the scheduled time.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,9 @@
+---
+- name: Schedule backups and restore drills
+  hosts: backup_clients
+  become: true
+  roles:
+    - role: backuppilot
+      backuppilot_jobs:
+        - name: etc
+          source: /etc

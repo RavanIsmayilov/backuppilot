@@ -1,0 +1,29 @@
+---
+# A tag or commit of the repository. Pin it, so that every server runs the same code.
+backuppilot_version: main
+backuppilot_package: "https://github.com/RavanIsmayilov/backuppilot/archive/{{ backuppilot_version }}.tar.gz"
+
+backuppilot_venv: /opt/backuppilot
+# Put this on another disk than the data, and copy it off the server. See docs/disaster-recovery.md.
+backuppilot_root: /var/backups/backuppilot
+# Read by the textfile collector of the Prometheus node exporter.
+backuppilot_metrics_dir: /var/lib/prometheus/node-exporter
+
+# Each job needs a name and a source. The other keys replace the defaults below:
+#   - name: website
+#     source: /srv/website
+#     exclude: ["cache", "*.log"]
+#     schedule: hourly
+# Removing a job here does not remove its timers and backups from the server.
+backuppilot_jobs: []
+
+# systemd calendar expressions. Check one with: systemd-analyze calendar "Sun 04:00"
+backuppilot_schedule: "*-*-* 02:00"
+backuppilot_drill_schedule: "Sun 04:00"
+
+backuppilot_keep_daily: 7
+backuppilot_keep_weekly: 4
+backuppilot_keep_monthly: 6
+
+# The recovery point objective: a drill fails when the latest snapshot is older.
+backuppilot_max_age_hours: 26
